@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getDashboardStats } from '../services/reportService';
-import { getOverdueInstallments } from '../services/installmentService';
 import { formatCurrency } from '../utils/formatters';
 import { Store, CreditCard, Users, AlertTriangle, TrendingUp, Banknote } from 'lucide-react';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { useDataCache } from '../contexts/DataCacheContext';
 
 const DashboardCard = ({ title, value, icon: Icon, colorClass, subtitle, onClick }) => (
   <div 
@@ -31,30 +30,25 @@ const DashboardCard = ({ title, value, icon: Icon, colorClass, subtitle, onClick
 
 const Dashboard = () => {
   const navigate = useNavigate();
-  const [stats, setStats] = useState(null);
-  const [overdue, setOverdue] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { dashboardStats, overdueInstallments, dashboardLoading, fetchDashboard } = useDataCache();
+  const [loading, setLoading] = useState(dashboardLoading);
 
   useEffect(() => {
-    const fetchDashboard = async () => {
+    const load = async () => {
+      setLoading(true);
       try {
-        const [dashStats, overdueInst] = await Promise.all([
-          getDashboardStats(),
-          getOverdueInstallments()
-        ]);
-        setStats(dashStats);
-        setOverdue(overdueInst);
+        await fetchDashboard();
       } catch (err) {
-        console.error("Dashboard fetch error", err);
+        console.error('Dashboard fetch error', err);
       } finally {
         setLoading(false);
       }
     };
-    fetchDashboard();
+    load();
   }, []);
 
   if (loading) return <LoadingSpinner fullScreen />;
-  if (!stats) return <div className="text-center p-8">Failed to load dashboard.</div>;
+  if (!dashboardStats) return <div className="text-center p-8">Failed to load dashboard.</div>;
 
   return (
     <div className="space-y-6">
@@ -69,15 +63,15 @@ const Dashboard = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
         <DashboardCard 
           title="Total Shops" 
-          value={stats.totalShops} 
+          value={dashboardStats.totalShops} 
           icon={Store} 
           colorClass="bg-primary-500" 
-          subtitle={`${stats.availableShops} Available to Sell`}
+          subtitle={`${dashboardStats.availableShops} Available to Sell`}
           onClick={() => navigate('/shops')}
         />
         <DashboardCard 
           title="Total Owners" 
-          value={stats.totalOwners} 
+          value={dashboardStats.totalOwners} 
           icon={Users} 
           colorClass="bg-secondary-500" 
           subtitle="Registered Property Buyers"
@@ -85,18 +79,18 @@ const Dashboard = () => {
         />
         <DashboardCard 
           title="Total Sold Shops" 
-          value={stats.soldShops} 
+          value={dashboardStats.soldShops} 
           icon={Banknote} 
           colorClass="bg-success-500" 
-          subtitle={`Out of ${stats.totalShops} total shops`}
+          subtitle={`Out of ${dashboardStats.totalShops} total shops`}
           onClick={() => navigate('/shops?filter=sold')}
         />
         <DashboardCard 
           title="Pending Installments" 
-          value={`${stats.shopsWithPending} Shops`} 
+          value={`${dashboardStats.shopsWithPending} Shops`} 
           icon={TrendingUp} 
           colorClass="bg-warning-500" 
-          subtitle={`Total Pending: ${formatCurrency(stats.totalPendingAmount)}`}
+          subtitle={`Total Pending: ${formatCurrency(dashboardStats.totalPendingAmount)}`}
           onClick={() => navigate('/shops?filter=pending-installments')}
         />
       </div>
@@ -112,11 +106,11 @@ const Dashboard = () => {
           </div>
           <h2 className="text-lg font-bold text-slate-900">Overdue Installments Alert</h2>
           <span className="ml-auto bg-danger-100 text-danger-700 font-bold px-3 py-1 rounded-full text-sm">
-            {overdue.length} found
+            {overdueInstallments.length} found
           </span>
         </div>
         
-        {overdue.length === 0 ? (
+        {overdueInstallments.length === 0 ? (
           <div className="p-8 text-center text-slate-500">
             No overdue installments. Great job!
           </div>
@@ -132,7 +126,7 @@ const Dashboard = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {overdue.slice(0, 5).map(inst => (
+                {overdueInstallments.slice(0, 5).map(inst => (
                   <tr key={inst.id} className="hover:bg-slate-50 transition-colors">
                     <td className="px-6 py-4 font-medium">#{inst.installmentNo}</td>
                     <td className="px-6 py-4 text-danger-600 font-medium">
@@ -148,9 +142,9 @@ const Dashboard = () => {
                 ))}
               </tbody>
             </table>
-            {overdue.length > 5 && (
+            {overdueInstallments.length > 5 && (
               <div className="px-6 py-3 bg-slate-50 border-t border-slate-100 text-center text-sm font-medium text-slate-500">
-                And {overdue.length - 5} more overdue.
+                And {overdueInstallments.length - 5} more overdue.
               </div>
             )}
           </div>

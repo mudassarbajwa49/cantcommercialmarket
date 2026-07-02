@@ -1,8 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { getAllShops } from '../../services/shopService';
-import { getAllSales } from '../../services/saleService';
-import { getAllOwners } from '../../services/ownerService';
 import { formatCurrency } from '../../utils/formatters';
 import { Store, Plus, Filter, FileSpreadsheet, UserPlus } from 'lucide-react';
 import DataTable from '../../components/DataTable';
@@ -12,16 +9,35 @@ import { exportToExcel } from '../../utils/csvExport';
 import { db } from '../../firebase/config';
 import { collection, query, where, getDocs, addDoc, writeBatch, doc, serverTimestamp } from 'firebase/firestore';
 import toast from 'react-hot-toast';
+import { useDataCache } from '../../contexts/DataCacheContext';
 
 const Shops = () => {
-  const [shops, setShops] = useState([]);
-  const [salesMap, setSalesMap] = useState({});
-  const [ownersMap, setOwnersMap] = useState({});
+  const { shops, sales, owners, shopsLoading, fetchShops, fetchSales, fetchOwners } = useDataCache();
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Build ownersMap from owners array
+  const ownersMap = useMemo(() => {
+    const map = {};
+    owners.forEach(o => { map[o.id] = o.fullName; });
+    return map;
+  }, [owners]);
+
+  // Build salesMap from sales array
+  const salesMap = useMemo(() => {
+    const map = {};
+    sales.forEach(sale => {
+      if (sale.saleStatus !== 'Cancelled' && sale.saleStatus !== 'Transferred') {
+        if (!map[sale.shopId] || (sale.createdAt?.toMillis?.() || 0) > (map[sale.shopId]?.createdAt?.toMillis?.() || 0)) {
+          map[sale.shopId] = sale;
+        }
+      }
+    });
+    return map;
+  }, [sales]);
 
   // Read filter from URL query param on mount
   useEffect(() => {
@@ -34,34 +50,23 @@ const Shops = () => {
   }, [location.search]);
 
   useEffect(() => {
-    fetchShops();
+    const load = async () => {
+      setLoading(true);
+      try {
+        await Promise.all([fetchShops(), fetchSales(), fetchOwners()]);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
   }, []);
 
-  const fetchShops = async () => {
+  const fetchShopsRefresh = async () => {
     setLoading(true);
     try {
-      const [data, sales, owners] = await Promise.all([
-        getAllShops(),
-        getAllSales(),
-        getAllOwners()
-      ]);
-      setShops(data);
-
-      // Build ownerId → name map
-      const oMap = {};
-      owners.forEach(o => { oMap[o.id] = o.fullName; });
-      setOwnersMap(oMap);
-
-      // Build shopId → most recent active sale map
-      const map = {};
-      sales.forEach(sale => {
-        if (sale.saleStatus !== 'Cancelled' && sale.saleStatus !== 'Transferred') {
-          if (!map[sale.shopId] || (sale.createdAt?.toMillis?.() || 0) > (map[sale.shopId]?.createdAt?.toMillis?.() || 0)) {
-            map[sale.shopId] = sale;
-          }
-        }
-      });
-      setSalesMap(map);
+      await Promise.all([fetchShops(true), fetchSales(true), fetchOwners(true)]);
     } catch (err) {
       console.error(err);
     } finally {
@@ -140,7 +145,7 @@ const Shops = () => {
       if (updateCount > 0) {
         await batch.commit();
         toast.success(`Successfully assigned default owner to ${updateCount} shops!`);
-        fetchShops();
+        fetchShopsRefresh();
       } else {
         toast.success("All available shops already have an owner assigned.");
       }
