@@ -1,32 +1,15 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getAllOwners } from '../../services/ownerService';
+import { useDataCache } from '../../contexts/DataCacheContext';
 import { Users, Plus, FileSpreadsheet } from 'lucide-react';
 import DataTable from '../../components/DataTable';
 import SearchBar from '../../components/SearchBar';
 import { exportToExcel } from '../../utils/csvExport';
 
 const Owners = () => {
-  const [owners, setOwners] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { owners, ownersLoading } = useDataCache();
   const [searchTerm, setSearchTerm] = useState('');
   const navigate = useNavigate();
-
-  useEffect(() => {
-    fetchOwners();
-  }, []);
-
-  const fetchOwners = async () => {
-    setLoading(true);
-    try {
-      const data = await getAllOwners();
-      setOwners(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filteredOwners = useMemo(() => {
     return owners.filter(owner => {
@@ -112,7 +95,7 @@ const Owners = () => {
       <DataTable 
         columns={columns} 
         data={filteredOwners} 
-        loading={loading} 
+        loading={ownersLoading} 
         emptyMessage="No owners match your search."
       />
 

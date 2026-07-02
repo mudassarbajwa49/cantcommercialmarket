@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { getPaymentsReport } from '../../services/reportService';
+import { useDataCache } from '../../contexts/DataCacheContext';
 import { reversePayment } from '../../services/paymentService';
 import { useAuth } from '../../hooks/useAuth';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -14,8 +14,7 @@ import { exportToExcel } from '../../utils/csvExport';
 import toast from 'react-hot-toast';
 
 const Payments = () => {
-  const [payments, setPayments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { payments, paymentsLoading, fetchPayments, shops, owners } = useDataCache();
   const [searchTerm, setSearchTerm] = useState('');
   const { userProfile } = useAuth();
   
@@ -24,25 +23,23 @@ const Payments = () => {
   const [reverseReason, setReverseReason] = useState('');
   const [reversing, setReversing] = useState(false);
 
-  useEffect(() => {
-    fetchPayments();
-  }, []);
 
-  const fetchPayments = async () => {
-    setLoading(true);
-    try {
-      const data = await getPaymentsReport();
-      setPayments(data);
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to load payments');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filteredPayments = useMemo(() => {
-    return payments.filter(p => {
+    // Build maps for quick lookup
+    const shopMap = {};
+    shops.forEach(s => { shopMap[s.id] = s.shopNo; });
+    const ownerMap = {};
+    owners.forEach(o => { ownerMap[o.id] = o.fullName; });
+
+    // Enrich payments with shopNo and ownerName
+    const enrichedPayments = payments.map(p => ({
+      ...p,
+      shopNo: shopMap[p.shopId] || 'Unknown',
+      ownerName: ownerMap[p.ownerId] || 'Unknown'
+    }));
+
+    return enrichedPayments.filter(p => {
       const term = searchTerm.toLowerCase();
       return (
         p.receiptNo?.toLowerCase().includes(term) ||
@@ -50,7 +47,7 @@ const Payments = () => {
         p.ownerName?.toLowerCase().includes(term)
       );
     });
-  }, [payments, searchTerm]);
+  }, [payments, shops, owners, searchTerm]);
 
   const handleExport = () => {
     exportToExcel(filteredPayments, 'payments_report');
@@ -87,7 +84,7 @@ const Payments = () => {
       await reversePayment(paymentToReverse.id, reverseReason, userProfile);
       toast.success('Payment reversed successfully');
       setIsReverseModalOpen(false);
-      fetchPayments();
+      fetchPayments(true); // Force refresh cache
     } catch (err) {
       toast.error(err.message || 'Failed to reverse payment');
     } finally {
@@ -172,7 +169,7 @@ const Payments = () => {
       <DataTable 
         columns={columns} 
         data={filteredPayments} 
-        loading={loading} 
+        loading={paymentsLoading} 
         emptyMessage="No payments found."
       />
 

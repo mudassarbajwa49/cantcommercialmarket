@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { getAllDocuments, deleteDocument } from '../../services/documentService';
+import { deleteDocument } from '../../services/documentService';
+import { useDataCache } from '../../contexts/DataCacheContext';
 import { useAuth } from '../../hooks/useAuth';
 import { useRole } from '../../hooks/useRole';
 import { formatDate } from '../../utils/formatters';
@@ -10,8 +11,7 @@ import ConfirmModal from '../../components/ConfirmModal';
 import toast from 'react-hot-toast';
 
 const Documents = () => {
-  const [documents, setDocuments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { documents, documentsLoading, fetchDocuments } = useDataCache();
   const [searchTerm, setSearchTerm] = useState('');
   
   const { userProfile } = useAuth();
@@ -21,22 +21,7 @@ const Documents = () => {
   const [docToDelete, setDocToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    fetchDocuments();
-  }, []);
 
-  const fetchDocuments = async () => {
-    setLoading(true);
-    try {
-      const data = await getAllDocuments();
-      setDocuments(data);
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to load documents');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filteredDocs = useMemo(() => {
     return documents.filter(doc => {
@@ -60,7 +45,7 @@ const Documents = () => {
       await deleteDocument(docToDelete.id, docToDelete.storagePath, userProfile);
       toast.success('Document deleted successfully');
       setIsDeleteModalOpen(false);
-      fetchDocuments();
+      fetchDocuments(true); // Force refresh
     } catch (err) {
       toast.error('Failed to delete document');
     } finally {
@@ -146,7 +131,7 @@ const Documents = () => {
       <DataTable 
         columns={columns} 
         data={filteredDocs} 
-        loading={loading} 
+        loading={documentsLoading} 
         emptyMessage="No documents found."
       />
 

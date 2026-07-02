@@ -1,28 +1,15 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { getActivityLogs } from '../../services/activityLogService';
+import { useDataCache } from '../../contexts/DataCacheContext';
 import { Activity, Search, Calendar, User } from 'lucide-react';
 import { formatDate } from '../../utils/formatters';
 import DataTable from '../../components/DataTable';
 import LoadingSpinner from '../../components/LoadingSpinner';
 
 const ActivityLogs = () => {
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { activityLogs: logs, activityLogsLoading: loading } = useDataCache();
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    const fetchLogs = async () => {
-      try {
-        const data = await getActivityLogs();
-        setLogs(data);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchLogs();
-  }, []);
+
 
   const filteredLogs = useMemo(() => {
     return logs.filter(log => {

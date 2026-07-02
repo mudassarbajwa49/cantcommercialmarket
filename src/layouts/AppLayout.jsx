@@ -3,9 +3,25 @@ import { Outlet } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import Topbar from '../components/Topbar';
 import MobileBottomNav from '../components/MobileBottomNav';
+import LoadingSpinner from '../components/LoadingSpinner';
+import { useDataCache } from '../contexts/DataCacheContext';
 
 const AppLayout = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { isInitializing, initializeAllData } = useDataCache();
+
+  React.useEffect(() => {
+    initializeAllData();
+  }, [initializeAllData]);
+
+  if (isInitializing) {
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-gray-50">
+        <LoadingSpinner />
+        <p className="mt-4 text-slate-500 font-medium animate-pulse">Optimizing your experience... loading data</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50 text-gray-900 font-sans">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { getAllUsers, createUser, updateUserStatus } from '../../services/userService';
+import { createUser, updateUserStatus } from '../../services/userService';
+import { useDataCache } from '../../contexts/DataCacheContext';
 import { useAuth } from '../../hooks/useAuth';
 import { ROLES, USER_STATUS } from '../../utils/constants';
 import { Users as UsersIcon, UserPlus, Shield, Loader2, Edit2, Ban, CheckCircle } from 'lucide-react';
@@ -10,8 +11,7 @@ import FormSelect from '../../components/FormSelect';
 import toast from 'react-hot-toast';
 
 const Users = () => {
-  const [usersList, setUsersList] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { users: usersList, usersLoading: loading, fetchUsers } = useDataCache();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [addingUser, setAddingUser] = useState(false);
   
@@ -19,21 +19,6 @@ const Users = () => {
   
   const { register, handleSubmit, reset, formState: { errors } } = useForm();
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = async () => {
-    setLoading(true);
-    try {
-      const data = await getAllUsers();
-      setUsersList(data);
-    } catch (err) {
-      toast.error('Failed to load users');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleAddUser = async (data) => {
     setAddingUser(true);
@@ -47,7 +32,7 @@ const Users = () => {
       toast.success('User created successfully');
       setIsAddModalOpen(false);
       reset();
-      fetchUsers();
+      fetchUsers(true); // Force refresh cache
     } catch (err) {
       toast.error(err.message || 'Failed to create user');
     } finally {
@@ -67,7 +52,7 @@ const Users = () => {
     try {
       await updateUserStatus(user.id, newStatus, userProfile);
       toast.success(`User marked as ${newStatus}`);
-      fetchUsers();
+      fetchUsers(true); // Force refresh cache
     } catch (err) {
       toast.error('Failed to update status');
     }
